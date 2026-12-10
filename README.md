@@ -14,6 +14,8 @@ recovers **94%** of the mapped flood (IoU 0.82). Classic pre/post change detecti
 but is more precise. The two methods fail in different, physically explainable places. Both miss
 inundated vegetation.
 
+<p align="center"><img src="docs/figures/flood_extent_2022.gif" width="560" alt="Flood extent every 12 days, July to December 2022"></p>
+
 <p align="center"><img src="docs/figures/scores_vs_unosat.png" width="720" alt="Scores of both flood maps against UNOSAT"></p>
 
 ## Contents
@@ -39,8 +41,8 @@ inundated vegetation.
    Kirthar foothills, U-Net-only pixels are 96% bare soil: dry, smooth ground looks like water in one image.
 4. **Radar under-counts flooded vegetation.** UNOSAT maps 11% of the area both methods call dry as flood, and
    every method scores ≤ 0.21 IoU on the Sen1Floods11 Pakistan chips.
-5. **The flood persisted.** Flooded area peaked at ~3,600 km² (30 Aug window). About 900 km² was still under water
-   on 16 Dec in the 18,500 km² study area.
+5. **The flood persisted.** Flooded area peaked at 3,863 km² (30 Aug – 10 Sep window). On 16 – 27 Dec, 967 km² was
+   still under water in the 18,500 km² study area: a quarter of the peak, more than three months later.
 
 ## Study area and data
 
@@ -131,15 +133,17 @@ On the Pakistan chips, one chip dominates the score: most of its labelled water 
 2. `notebooks/stage2_unet_sen1floods11.ipynb`: open in Colab with a GPU; it downloads Sen1Floods11, trains, scores and runs on Sindh.
 3. Upload `sindh_unet_vs_threshold_2022.tif` (from step 2) and `data/UNOSAT_S2_20220831_flood_10m.tif` as Earth Engine assets.
 4. `gee/accuracy_vs_unosat.js`, `gee/measure_sentinel2_agreement.js`, `gee/check_sentinel2_sept2022.js`: run the evaluation.
-5. `gee/export_flood_timeseries.js`: 12-day flood time series and exact area per window.
+5. `gee/export_flood_timeseries.js`: 12-day flood time series and exact area per window (`data/sindh_flood_area_by_window_2022.csv`).
+6. `docs/scripts/make_animation.py`: renders the animation from that export (matplotlib + ffmpeg).
 
 ## Repository layout
 
 ```
 gee/          Earth Engine scripts (Code Editor, JavaScript)
 notebooks/    U-Net training, evaluation and Sindh inference (Colab)
-data/         UNOSAT reference, rasterised: 0 dry, 1 flood, 254 not analysed, 255 outside box
-docs/figures/ Figures used in this README
+data/         UNOSAT reference raster (0 dry, 1 flood, 254 not analysed, 255 outside box); flooded area per 12-day window
+docs/figures/ Figures and animation used in this README
+docs/scripts/ Figure and animation scripts
 notes/        Working notes per stage
 ```
 
