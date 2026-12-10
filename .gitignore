@@ -1,0 +1,8 @@
+# local data and model files (large, kept in Google Drive)
+*.pt
+*.pth
+sen1floods11/
+flood_stage2/
+.ipynb_checkpoints/
+__pycache__/
+.DS_Store
