@@ -1,19 +1,35 @@
+<p align="center"><img src="docs/figures/banner.png" width="900" alt="Pakistan floods from space: headline results and a Sentinel-1 flood map of Dadu district"></p>
+
 # Sentinel-1 flood mapping of the 2022 Sindh floods
 
-**Change detection vs. a single-image U-Net, evaluated against UNOSAT and Sentinel-2.**
-Dadu district, Sindh, Pakistan · July–December 2022
+**Change detection vs. a U-Net, evaluated against UNOSAT and Sentinel-2, plus who was in the water and how
+northern Pakistan's mountain lakes are changing.** Dadu district, Sindh, Pakistan · July–December 2022
 
 ![Sentinel-1](https://img.shields.io/badge/Sentinel--1-GRD%20IW%2010%20m-2f6db5)
+![Sentinel-2](https://img.shields.io/badge/Sentinel--2-MSI%2010%20m-2f6db5)
 ![Google Earth Engine](https://img.shields.io/badge/Google%20Earth%20Engine-JavaScript-4285F4)
 ![PyTorch](https://img.shields.io/badge/PyTorch-U--Net%20ResNet--34-EE4C2C)
 ![Dataset](https://img.shields.io/badge/training-Sen1Floods11-555555)
-![License](https://img.shields.io/badge/code-MIT-lightgrey)
+![Tests](https://img.shields.io/badge/tests-35%20passing-2ea44f)
 ![Checks](https://github.com/DoozyDolphin/sindh-flood-mapping-2022/actions/workflows/ci.yml/badge.svg)
+![License](https://img.shields.io/badge/code-MIT-lightgrey)
 
 Against UNOSAT's expert flood map of 31 August 2022, a U-Net working from a single post-event radar image
 recovers **94%** of the mapped flood (IoU 0.82). Classic pre/post change detection recovers **75%** (IoU 0.72)
 but is more precise. The two methods fail in different, physically explainable places. Both miss
 inundated vegetation.
+
+## At a glance
+
+| Stage | Question | Result | Status | Notes |
+| --- | --- | --- | --- | --- |
+| 1 · Change detection | How far did the 2022 flood spread, and for how long? | Peak 3,863 km²; a quarter still under water in late December | Done | [stage1](notes/stage1.md) |
+| 2 · U-Net | Does deep learning beat classic methods? | IoU 0.82 vs 0.72 against UNOSAT; every method fails on Pakistan chips | Done | [stage2](notes/stage2.md) |
+| 2b · Before + after | Does giving the model the pre-flood image fix Pakistan? | No: helps on unseen Bolivia (+0.07), worse on Pakistan. The gap is training data | Done | [stage2b](notes/stage2b.md) |
+| 2c · Sindh labels | Do Pakistan-labelled chips fix it? | 93 chips exported, labelling tool built | In progress | [protocol](docs/labelling_protocol.md) |
+| 3 · Mountain lakes | Are lakes in the north growing? | 2,689 lakes; no overall trend, 7 grow steadily | First pass | [stage3](notes/stage3.md) |
+| 4 · Exposure | Who was in the water? | ~1.2 M people in flooded areas at the peak; ~430,000 for 3+ months | First pass | [stage4](notes/stage4.md) |
+| 5 · Responder map | Where should help go? | Not started | Planned | |
 
 <p align="center"><img src="docs/figures/flood_extent_2022.gif" width="560" alt="Flood extent every 12 days, July to December 2022"></p>
 
@@ -21,10 +37,12 @@ inundated vegetation.
 
 ## Contents
 
+- [At a glance](#at-a-glance)
 - [Key findings](#key-findings)
 - [Study area and data](#study-area-and-data)
 - [Methods](#methods)
 - [Results](#results)
+- [Follow-up results](#follow-up-results)
 - [Reproduce](#reproduce)
 - [Repository layout](#repository-layout)
 - [Limitations](#limitations)
