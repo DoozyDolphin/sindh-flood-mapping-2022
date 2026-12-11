@@ -29,7 +29,22 @@ analysis `python -m floodmap.lakes` (`src/floodmap/lakes.py`); figure `docs/scri
 - **Trends:** at p < 0.05, 41 lakes grow and 12 shrink, but about 18 would pass by chance alone. After the
   false-discovery correction, **7 grow and 1 shrinks**. The other 355 show no clear trend over 7 years.
 - One growing lake (36.17°N, 72.95°E, 2,895 m) goes from no water in 2019 to 0.06 km² in 2025, so a lake that
-  **appeared**. It needs checking against imagery before it is called anything.
+  **appeared**. It sits 4.4 km from the nearest mapped glacier, so it is probably not a glacial lake; it needs checking
+  against imagery before it is called anything.
+
+### Glacier-adjacent lakes
+
+Distance to the nearest GLIMS glacier outline, sampled from `data/gb_lakes_context_200m.tif` (200 m grid). Spot
+checks: Satpara reservoir 5.9 km and Sheosar Lake on the Deosai plateau 7.7 km (both non-glacial, correctly far);
+Karambar Lake 1.8 km and Borith Lake 1.1 km (glacier-adjacent, correctly near).
+
+- **58% of water bodies lie within 2 km of a glacier.** Of the 363 testable lakes, 268 do.
+- **That subset has no overall trend either:** total area 44–54 km² a year, slope +0.45 km²/yr, p = 0.46.
+- Re-running the false-discovery correction within the subset: **3 growing, 0 shrinking.**
+- Of the 8 trend lakes overall, 4 are within 2 km of a glacier (one touches one); the fastest growers (both near
+  36.17°N, 72.8–73.0°E) are 4–5 km away.
+- "Within 2 km of a glacier outline" is a proxy for glacier-fed, not proof: it misses lakes fed by distant glaciers and
+  includes lakes beside, but not fed by, a glacier.
 
 ## What this does and doesn't show
 
@@ -40,14 +55,11 @@ analysis `python -m floodmap.lakes` (`src/floodmap/lakes.py`); figure `docs/scri
 
 ## Next
 
-- Add administrative area and distance to the nearest GLIMS glacier per lake (`gee/stage3_lake_context.js`; the
-  distance raster is still exporting in restricted mode).
 - **FAO GAUL 2015 cannot label Gilgit-Baltistan.** Its admin table for the box (`data/gb_lakes_adm_codes.csv`) has
   Tajikistan, Afghanistan, China, Pakistan's "North-West Frontier" (Khyber Pakhtunkhwa's former name), and five units
   coded "Jammu and Kashmir / administrative unit not available", flagged as disputed. GAUL keeps no names below that
   level. To report lakes by administrative area, use a boundary set with level-1 names (e.g. geoBoundaries), state
   its source on every table, and take no position on disputed boundaries.
-- Keep lakes within ~2 km of a glacier as the glacial-lake set; report trends for that set separately.
 - Check the 8 trend lakes and the "new" lake in Sentinel-2 true colour, year by year.
 - Longer record: add Landsat 8/9 (2013–2018) for a 13-year series; trends on 7 points are weak.
 - Downstream exposure for the growing lakes (settlements, roads, bridges in the valley below): the GLOF part of Stage 4.

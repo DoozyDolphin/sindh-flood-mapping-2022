@@ -16,8 +16,10 @@ t['trend_class'] = lakes.classify(t)
 ctx = Path(__file__).resolve().parents[2] / 'data' / 'stage3_lakes_analysed.csv'
 if ctx.exists():
     c = pd.read_csv(ctx)
-    if 'adm1' in c:
-        t = t.merge(c[['lon', 'lat', 'adm1', 'dist_to_glacier_m']], on=['lon', 'lat'], how='left')
+    if 'dist_to_glacier_m' in c:
+        # same lakes in the same order (lakes.main writes them that way); check before trusting it
+        assert len(c) == len(t) and (abs(c.lon.values - t.lon.values) < 1e-3).all()
+        t['dist_to_glacier_m'] = c['dist_to_glacier_m'].values
 tot = t[lakes.COLS].sum()
 trend = t[t.trend_class.isin(['growing', 'shrinking'])].sort_values('slope_m2_per_yr', ascending=False)
 
@@ -61,15 +63,16 @@ for k, (_, r) in enumerate(trend.iterrows()):
     a.grid(axis='y', color=GRID, lw=0.8)
     where = f"{r.lat:.2f}°N {r.lon:.2f}°E"
     sub = f"{r.elev:,.0f} m"
-    if 'adm1' in r and isinstance(r.get('adm1'), str):
-        sub += f" · {r.adm1}"
+    if 'dist_to_glacier_m' in r and r.dist_to_glacier_m == r.dist_to_glacier_m:
+        d = r.dist_to_glacier_m
+        sub += ' · on a glacier' if d == 0 else f' · glacier {d / 1000:.1f} km'
     a.set_title(f'{where}\n{sub}', fontsize=7.8, color=TXT, loc='left', pad=4)
     a.text(0.98, 0.06, f'{r.slope_m2_per_yr / 1e4:+.2f} ha/yr', transform=a.transAxes, ha='right', fontsize=8,
            color=TXT)
 
-fig.text(0.035, 0.03, 'Lakes are mapped water bodies, not yet filtered to glacier-fed lakes (reservoirs such as Satpara are '
-         'included). The box also covers areas outside Gilgit-Baltistan.\nha = hectare (0.01 km²). Trends are least-squares '
-         'slopes over all 7 years, not 2019 vs 2025.', fontsize=8.8, color=TXT2)
+fig.text(0.035, 0.03, 'All mapped water bodies, incl. non-glacial ones (Satpara reservoir); 58% lie within 2 km of a GLIMS glacier, and that '
+         'subset has no overall trend either (p = 0.46).\nThe box also covers areas outside Gilgit-Baltistan. ha = hectare '
+         '(0.01 km²). Trends are least-squares slopes over all 7 years.', fontsize=8.8, color=TXT2)
 fig.text(0.97, 0.012, 'github.com/DoozyDolphin/sindh-flood-mapping-2022', fontsize=9, color=TXT2, ha='right')
 fig.savefig(Path(__file__).resolve().parents[1] / 'figures' / 'stage3_lakes.png', facecolor=BG)
 print('saved')
