@@ -40,7 +40,13 @@ analysis `python -m floodmap.lakes` (`src/floodmap/lakes.py`); figure `docs/scri
 
 ## Next
 
-- Add administrative area and distance to the nearest GLIMS glacier per lake (export running, `gee/stage3_lake_context.js`).
+- Add administrative area and distance to the nearest GLIMS glacier per lake (`gee/stage3_lake_context.js`; the
+  distance raster is still exporting in restricted mode).
+- **FAO GAUL 2015 cannot label Gilgit-Baltistan.** Its admin table for the box (`data/gb_lakes_adm_codes.csv`) has
+  Tajikistan, Afghanistan, China, Pakistan's "North-West Frontier" (Khyber Pakhtunkhwa's former name), and five units
+  coded "Jammu and Kashmir / administrative unit not available", flagged as disputed. GAUL keeps no names below that
+  level. To report lakes by administrative area, use a boundary set with level-1 names (e.g. geoBoundaries), state
+  its source on every table, and take no position on disputed boundaries.
 - Keep lakes within ~2 km of a glacier as the glacial-lake set; report trends for that set separately.
 - Check the 8 trend lakes and the "new" lake in Sentinel-2 true colour, year by year.
 - Longer record: add Landsat 8/9 (2013–2018) for a 13-year series; trends on 7 points are weak.
