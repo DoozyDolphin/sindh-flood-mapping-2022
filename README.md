@@ -27,7 +27,7 @@ inundated vegetation.
 | 2 · U-Net | Does deep learning beat classic methods? | IoU 0.82 vs 0.72 against UNOSAT; every method fails on Pakistan chips | Done | [stage2](notes/stage2.md) |
 | 2b · Before + after | Does giving the model the pre-flood image fix Pakistan? | No: helps on unseen Bolivia (+0.07), worse on Pakistan. The gap is training data | Done | [stage2b](notes/stage2b.md) |
 | 2c · Sindh labels | Do Pakistan-labelled chips fix it? | 93 chips exported, labelling tool built | In progress | [protocol](docs/labelling_protocol.md) |
-| 3 · Mountain lakes | Are lakes in the north growing? | 2,689 lakes; no overall trend, 7 grow steadily | First pass | [stage3](notes/stage3.md) |
+| 3 · Mountain lakes | Are lakes in the north growing? | 2,689 lakes; no overall trend, glacier-adjacent ones included; 7 grow steadily | First pass | [stage3](notes/stage3.md) |
 | 4 · Exposure | Who was in the water? | ~1.2 M people in flooded areas at the peak; ~430,000 for 3+ months | First pass | [stage4](notes/stage4.md) |
 | 5 · Responder map | Where should help go? | Not started | Planned | |
 
@@ -187,7 +187,8 @@ Sentinel-2 late-summer water for 2,689 lakes above 2,500 m in a box over norther
 - **No overall trend** in total lake area (68–87 km² a year, p = 0.32); year-to-year swings are mostly snow, ice and cloud.
 - After a false-discovery correction for testing 363 lakes at once, **7 lakes grow steadily and 1 shrinks**; one lake
   appeared between 2019 and 2025 and still needs checking against imagery.
-- Not yet limited to glacier-fed lakes, and the box reaches beyond Gilgit-Baltistan.
+- 58% of lakes lie within 2 km of a mapped glacier; that subset shows no trend either (p = 0.46), with 3 lakes
+  growing steadily. The box reaches beyond Gilgit-Baltistan.
 
 <p align="center"><img src="docs/figures/stage3_lakes.png" width="720" alt="High-mountain lake area per year and the lakes with a clear trend"></p>
 
