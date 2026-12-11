@@ -162,6 +162,17 @@ Details and caveats: [`notes/stage4.md`](notes/stage4.md).
 
 <p align="center"><img src="docs/figures/exposure_2022.png" width="720" alt="People living in flood water by window and duration"></p>
 
+### High-mountain lakes, 2019–2025 (Stage 3, first pass)
+
+Sentinel-2 late-summer water for 2,689 lakes above 2,500 m in a box over northern Pakistan. Details: [`notes/stage3.md`](notes/stage3.md).
+
+- **No overall trend** in total lake area (68–87 km² a year, p = 0.32); year-to-year swings are mostly snow, ice and cloud.
+- After a false-discovery correction for testing 363 lakes at once, **7 lakes grow steadily and 1 shrinks**; one lake
+  appeared between 2019 and 2025 and still needs checking against imagery.
+- Not yet limited to glacier-fed lakes, and the box reaches beyond Gilgit-Baltistan.
+
+<p align="center"><img src="docs/figures/stage3_lakes.png" width="720" alt="High-mountain lake area per year and the lakes with a clear trend"></p>
+
 ## Reproduce
 
 **Without a GPU or Earth Engine** (checks every quoted number against `data/` and rebuilds the data-only figures):
