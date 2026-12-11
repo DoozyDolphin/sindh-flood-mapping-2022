@@ -1,12 +1,17 @@
+<p align="center"><img src="docs/figures/banner.png" width="900" alt="Pakistan floods from space: headline results and a Sentinel-1 flood map of Dadu district"></p>
+
 # Sentinel-1 flood mapping of the 2022 Sindh floods
 
-**Change detection vs. a single-image U-Net, evaluated against UNOSAT and Sentinel-2.**
-Dadu district, Sindh, Pakistan · July–December 2022
+**Change detection vs. a U-Net, evaluated against UNOSAT and Sentinel-2, plus who was in the water and how
+northern Pakistan's mountain lakes are changing.** Dadu district, Sindh, Pakistan · July–December 2022
 
 ![Sentinel-1](https://img.shields.io/badge/Sentinel--1-GRD%20IW%2010%20m-2f6db5)
+![Sentinel-2](https://img.shields.io/badge/Sentinel--2-MSI%2010%20m-2f6db5)
 ![Google Earth Engine](https://img.shields.io/badge/Google%20Earth%20Engine-JavaScript-4285F4)
 ![PyTorch](https://img.shields.io/badge/PyTorch-U--Net%20ResNet--34-EE4C2C)
 ![Dataset](https://img.shields.io/badge/training-Sen1Floods11-555555)
+![Tests](https://img.shields.io/badge/tests-35%20passing-2ea44f)
+![Checks](https://github.com/DoozyDolphin/sindh-flood-mapping-2022/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/badge/code-MIT-lightgrey)
 
 Against UNOSAT's expert flood map of 31 August 2022, a U-Net working from a single post-event radar image
@@ -14,16 +19,30 @@ recovers **94%** of the mapped flood (IoU 0.82). Classic pre/post change detecti
 but is more precise. The two methods fail in different, physically explainable places. Both miss
 inundated vegetation.
 
+## At a glance
+
+| Stage | Question | Result | Status | Notes |
+| --- | --- | --- | --- | --- |
+| 1 · Change detection | How far did the 2022 flood spread, and for how long? | Peak 3,863 km²; a quarter still under water in late December | Done | [stage1](notes/stage1.md) |
+| 2 · U-Net | Does deep learning beat classic methods? | IoU 0.82 vs 0.72 against UNOSAT; every method fails on Pakistan chips | Done | [stage2](notes/stage2.md) |
+| 2b · Before + after | Does giving the model the pre-flood image fix Pakistan? | No: helps on unseen Bolivia (+0.07), worse on Pakistan. The gap is training data | Done | [stage2b](notes/stage2b.md) |
+| 2c · Sindh labels | Do Pakistan-labelled chips fix it? | 93 chips exported, labelling tool built | In progress | [protocol](docs/labelling_protocol.md) |
+| 3 · Mountain lakes | Are lakes in the north growing? | 2,689 lakes; no overall trend, 7 grow steadily | First pass | [stage3](notes/stage3.md) |
+| 4 · Exposure | Who was in the water? | ~1.2 M people in flooded areas at the peak; ~430,000 for 3+ months | First pass | [stage4](notes/stage4.md) |
+| 5 · Responder map | Where should help go? | Not started | Planned | |
+
 <p align="center"><img src="docs/figures/flood_extent_2022.gif" width="560" alt="Flood extent every 12 days, July to December 2022"></p>
 
 <p align="center"><img src="docs/figures/scores_vs_unosat.png" width="720" alt="Scores of both flood maps against UNOSAT"></p>
 
 ## Contents
 
+- [At a glance](#at-a-glance)
 - [Key findings](#key-findings)
 - [Study area and data](#study-area-and-data)
 - [Methods](#methods)
 - [Results](#results)
+- [Follow-up results](#follow-up-results)
 - [Reproduce](#reproduce)
 - [Repository layout](#repository-layout)
 - [Limitations](#limitations)
@@ -43,6 +62,8 @@ inundated vegetation.
    every method scores ≤ 0.21 IoU on the Sen1Floods11 Pakistan chips.
 5. **The flood persisted.** Flooded area peaked at 3,863 km² (30 Aug – 10 Sep window). On 16 – 27 Dec, 967 km² was
    still under water in the 18,500 km² study area: a quarter of the peak, more than three months later.
+   (Areas measured at 30 m; a 10 m rerun is pending and is expected to raise them by a few percent, see
+   [`notes/stage4.md`](notes/stage4.md).)
 
 ## Study area and data
 
@@ -127,7 +148,63 @@ On the Pakistan chips, one chip dominates the score: most of its labelled water 
 
 <p align="center"><img src="docs/figures/sentinel2_check.png" width="720" alt="Sentinel-2 false colour with U-Net-only pixels"></p>
 
+## Follow-up results
+
+### Does the U-Net improve if it also sees the before-flood image? (Stage 2b)
+
+Same U-Net with 4 input bands (post- and pre-event VV/VH) vs 2, three seeds each. Details: [`notes/stage2b.md`](notes/stage2b.md).
+
+| | post only | post + pre | change |
+|---|---|---|---|
+| Sen1Floods11 test | 0.676 ± 0.010 | 0.683 ± 0.012 | +0.007 (noise) |
+| Bolivia (unseen region) | 0.564 ± 0.079 | 0.631 ± 0.048 | +0.066 |
+| Pakistan test chips (6) | 0.382 | 0.291 | −0.091 |
+| Sindh vs UNOSAT (3-seed ensemble) | 0.823 | 0.807 | −0.016 |
+
+The before image helps in an unseen region but not in Pakistan: the Pakistan failures look like a **training-data
+gap** (no arid floodplains, riverbeds or saline flats in Sen1Floods11), not missing context. Hence the labelling work
+in `tools/labeller/` and `docs/labelling_protocol.md`.
+
+<p align="center"><img src="docs/figures/stage2b_pre_event.png" width="720" alt="Effect of adding the pre-event image"></p>
+
+### Who was in the water? (Stage 4, first pass)
+
+WorldPop 2020 people weighted by the flooded share of each 100 m cell, per district and window.
+Details and caveats: [`notes/stage4.md`](notes/stage4.md).
+
+- About **1.2 million people** lived in flooded cells at the peak (window starting 11 Sep).
+- About **430,000** were in cells flooded for 8+ windows (~3 months), 265,000 of them in Dadu.
+- A modelled population in a flooded cell is not the same as displaced; radar misses water under houses, so villages
+  are likely undercounted. Stage 4's flooded area runs 2–4% above Stage 1 from the peak on (6–11% in July–August),
+  most likely because Stage 1's area table was measured at 30 m instead of 10 m; fixed scripts await a rerun.
+
+<p align="center"><img src="docs/figures/exposure_2022.png" width="720" alt="People living in flood water by window and duration"></p>
+
+### High-mountain lakes, 2019–2025 (Stage 3, first pass)
+
+Sentinel-2 late-summer water for 2,689 lakes above 2,500 m in a box over northern Pakistan. Details: [`notes/stage3.md`](notes/stage3.md).
+
+- **No overall trend** in total lake area (68–87 km² a year, p = 0.32); year-to-year swings are mostly snow, ice and cloud.
+- After a false-discovery correction for testing 363 lakes at once, **7 lakes grow steadily and 1 shrinks**; one lake
+  appeared between 2019 and 2025 and still needs checking against imagery.
+- Not yet limited to glacier-fed lakes, and the box reaches beyond Gilgit-Baltistan.
+
+<p align="center"><img src="docs/figures/stage3_lakes.png" width="720" alt="High-mountain lake area per year and the lakes with a clear trend"></p>
+
 ## Reproduce
+
+**Without a GPU or Earth Engine** (checks every quoted number against `data/` and rebuilds the data-only figures):
+
+```bash
+pip install -e ".[dev]"
+make reproduce        # = pytest + python -m floodmap.results + make figures
+```
+
+`src/floodmap/` holds the scoring (`metrics.py`, identical to the notebooks), the label encoding shared with the
+browser labeller (`labels.py`, tested against the labeller's own JavaScript), and `results.py`, which recomputes the
+headline numbers and fails if the README and the data disagree. GitHub Actions runs all of it on every push.
+
+**Full pipeline:**
 
 1. `gee/export_sindh_for_unet.js`: export the post-event VV/VH stack, the change-detection map and the masks to Google Drive.
 2. `notebooks/stage2_unet_sen1floods11.ipynb`: open in Colab with a GPU; it downloads Sen1Floods11, trains, scores and runs on Sindh.
@@ -141,7 +218,11 @@ On the Pakistan chips, one chip dominates the score: most of its labelled water 
 ```
 gee/          Earth Engine scripts (Code Editor, JavaScript)
 notebooks/    U-Net training, evaluation and Sindh inference (Colab)
-data/         UNOSAT reference raster (0 dry, 1 flood, 254 not analysed, 255 outside box); flooded area per 12-day window
+src/floodmap/ Shared Python: scores, label encoding, result checks
+tests/        pytest suite (run by GitHub Actions)
+tools/        Labelling tool (browser) and labels -> training-chip converter
+data/         UNOSAT reference raster (0 dry, 1 flood, 254 not analysed, 255 outside box); flooded area per window;
+              exposure tables (Stage 4); Stage 2b score tables
 docs/figures/ Figures and animation used in this README
 docs/scripts/ Figure and animation scripts
 notes/        Working notes per stage
@@ -149,15 +230,17 @@ notes/        Working notes per stage
 
 ## Limitations
 
-- One training run and seed; small training set with few South Asian chips.
+- Stage 2 used one training run; Stage 2b uses three seeds per variant. The training set has few South Asian chips.
 - The UNOSAT reference is preliminary (not field-validated), from one date, and covers about half the comparison box.
 - The post-event radar mosaic combines two acquisition dates, which leaves a visible seam.
 - Sentinel-2 checks use a month-long composite while water was receding. Zones are rough rectangles.
 
 ## Next
 
-- A bitemporal U-Net (pre- and post-event stacks), aiming for change detection's precision with the single-image model's recall.
-- A hand-labelled Sindh validation set.
+- ~~A bitemporal U-Net~~ done (Stage 2b): it doesn't fix Pakistan.
+- A hand-labelled Sindh training and validation set (93 chips exported, labelling tool ready), then retrain.
+- Glacial lakes in Gilgit-Baltistan, 2019–2025 (Stage 3, `gee/stage3_glacial_lakes.js`).
+- Fix the Stage 4 grid offset; add facilities for a responder map (Stage 5).
 
 ## Data and credits
 

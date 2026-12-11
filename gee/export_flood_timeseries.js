@@ -87,8 +87,10 @@ Export.image.toDrive({
 
 var areas = ee.FeatureCollection(windows.map(function (i) {
   var img = floodForWindow(i);
+  // Measured at the native 10 m in UTM. (The first version used scale 30 with bestEffort, which drops more small
+  // patches through the 8-pixel minimum and can silently coarsen further; it read 2-11% low. See notes/stage4.md.)
   var area = img.unmask(0).multiply(ee.Image.pixelArea()).reduceRegion({
-    reducer: ee.Reducer.sum(), geometry: aoi, scale: 30, maxPixels: 1e10, bestEffort: true
+    reducer: ee.Reducer.sum(), geometry: aoi, scale: 10, crs: 'EPSG:32642', maxPixels: 1e13, tileScale: 4
   }).values().get(0);
   return ee.Feature(null, {
     window: i,
