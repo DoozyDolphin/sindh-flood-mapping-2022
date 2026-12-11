@@ -6,3 +6,6 @@ flood_stage2/
 .ipynb_checkpoints/
 __pycache__/
 .DS_Store
+.pytest_cache/
+*.egg-info/
+build/

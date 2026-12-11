@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sindh flood labeller</title>
+<meta name="claude:search" content="A browser tool for hand-labelling flood water on satellite image chips. Open exported GeoTIFF scenes, flip between Sentinel-2 optical and Sentinel-1 radar views, and paint water, not-water or unsure over a pre-drawn mask. Labels save automatically and export as JSON for training and testing segmentation models. Similar to an image annotation or segmentation labelling app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet, precise instrument for long labelling sessions.
+   IDEA: a photo-interpreter's light table: the chip is the light box, tools sit at its edge.
+   PICTURE: the 512 px chip itself, as large as the screen allows, with the label painted on it.
+   COLOUR and TYPE: deep slate workspace; flood cyan = water, magenta = unsure; Inter throughout.
+   LAYOUT: chip list left, stage centre, tools and keys right; stacks on narrow screens. */
+:root{color-scheme:dark;--bg:#0d1217;--panel:#141b22;--line:#243039;--ink:#e6edf2;--mute:#8d9aa6;--water:#22c7e8;--unsure:#e04fd0;--ok:#3ccf8e;--warn:#f2b84b}
+:root[data-theme=light]{color-scheme:light;--bg:#eef2f5;--panel:#ffffff;--line:#d5dde3;--ink:#10181f;--mute:#56636e;--water:#0796b8;--unsure:#b6239f;--ok:#14955f;--warn:#a66a00}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--mute)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--water);outline-offset:1px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em}
+.small{font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+header .grow{flex:1}
+#savestate{font-size:13px;color:var(--mute)}#savestate.err{color:var(--warn)}
+.app{display:grid;grid-template-columns:260px minmax(0,1fr) 280px;height:calc(100vh - 62px)}
+aside{border-right:1px solid var(--line);overflow:auto;padding:14px}
+#tools{border-right:0;border-left:1px solid var(--line)}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:14px;text-align:center;font-size:14px;color:var(--mute)}
+.drop.hot{border-color:var(--water);color:var(--ink)}
+.drop label{color:var(--water);cursor:pointer;text-decoration:underline}
+#chiplist{list-style:none;margin:12px 0 0;padding:0}
+#chiplist li{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:8px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+#chiplist li:hover{border-color:var(--line)}#chiplist li.cur{border-color:var(--water);background:color-mix(in srgb,var(--water) 10%,transparent)}
+.dot{width:10px;height:10px;border-radius:50%;margin-top:5px;background:var(--line)}
+.dot.wip{background:var(--warn)}.dot.done{background:var(--ok)}
+.cid{font-size:13px;font-weight:600}.cst{grid-column:2;font-size:12px;color:var(--mute)}
+#stagewrap{position:relative;overflow:hidden;background:#05080b;touch-action:none}
+#stage{position:absolute;inset:0;width:100%;height:100%;cursor:none}
+#empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#9fb0bc}
+#empty h2{font-size:30px;line-height:1.1;margin:0 0 10px;color:#e6edf2;text-wrap:balance}
+#hud{position:absolute;left:12px;bottom:10px;font-size:13px;color:#c9d6df;background:rgba(5,8,11,.7);padding:6px 10px;border-radius:6px;pointer-events:none}
+.grp{margin-bottom:16px}.grp h3{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.row button{flex:1 1 auto}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+input[type=range]{width:100%;accent-color:var(--water)}
+textarea{width:100%;min-height:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;font-size:14px}
+kbd{font:12px/1 Inter,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:2px 5px;background:var(--bg);color:var(--ink)}
+button.on kbd{background:transparent;color:inherit;border-color:currentColor}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:13px;color:var(--mute)}
+#toast{position:fixed;right:16px;bottom:16px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+@media (max-width:1000px){.app{grid-template-columns:1fr;height:auto}#stagewrap{height:70vh}aside{border:0;border-bottom:1px solid var(--line)}}
+</style>
+<header>
+  <h1>Sindh flood labeller</h1>
+  <span id="progress" class="small">No scenes loaded</span>
+  <span class="grow"></span>
+  <span id="savestate">Labels save automatically</span>
+  <button id="exportBtn" disabled>Export labels</button>
+</header>
+<div class="app">
+  <aside>
+    <div class="drop" id="drop">Drop scene <b>.tif</b> files and the index <b>.csv</b> here, or <label for="files">choose files</label>
+      <input id="files" type="file" multiple accept=".tif,.tiff,.csv" hidden>
+      <div class="small" style="margin-top:6px">Files stay on your computer; only labels are saved.</div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <select id="filter" aria-label="Filter chips"><option value="all">All chips</option><option value="todo">Not started</option><option value="wip">In progress</option><option value="done">Done</option></select>
+    </div>
+    <ul id="chiplist"></ul>
+  </aside>
+  <main id="stagewrap">
+    <canvas id="stage"></canvas>
+    <div id="empty"><div><h2>Load the exported scenes to start</h2>
+      <p>From Google Drive, folder <b>flood_labelling</b>: the four <b>sindh_label_scene_*.tif</b> files and <b>sindh_label_chips_index.csv</b>.</p></div></div>
+    <div id="hud" hidden></div>
+  </main>
+  <aside id="tools">
+    <div class="grp"><h3>View</h3>
+      <div class="row" id="layers">
+        <button data-l="tc" class="on">True colour <kbd>1</kbd></button><button data-l="fc">False colour <kbd>2</kbd></button>
+        <button data-l="vv">Radar VV <kbd>3</kbd></button><button data-l="vh">Radar VH <kbd>4</kbd></button>
+      </div>
+      <label class="small" for="opacity" style="display:block;margin-top:10px">Label opacity</label>
+      <input id="opacity" type="range" min="0" max="100" value="45">
+    </div>
+    <div class="grp"><h3>Paint</h3>
+      <div class="row" id="classes">
+        <button data-c="1" class="on"><span class="sw" style="background:var(--water)"></span>Water <kbd>W</kbd></button>
+        <button data-c="0"><span class="sw" style="border:1px solid var(--mute)"></span>Not water <kbd>E</kbd></button>
+        <button data-c="-1"><span class="sw" style="background:var(--unsure)"></span>Unsure <kbd>U</kbd></button>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button id="polyBtn">Polygon fill <kbd>P</kbd></button><button id="undoBtn">Undo</button><button id="redoBtn">Redo</button>
+      </div>
+      <label class="small" for="brush" style="display:block;margin-top:10px">Brush size: <span id="brushv">8</span> px</label>
+      <input id="brush" type="range" min="1" max="60" value="8">
+    </div>
+    <div class="grp"><h3>Pre-label (Sentinel-2 MNDWI)</h3>
+      <label class="small" for="thr">Water if MNDWI &gt; <span id="thrv">0.00</span></label>
+      <input id="thr" type="range" min="-30" max="40" value="0">
+      <button id="resetBtn" style="width:100%;margin-top:6px">Reset chip to pre-label</button>
+    </div>
+    <div class="grp"><h3>This chip</h3>
+      <div id="stats" class="small">–</div>
+      <textarea id="notes" placeholder="Notes: e.g. water among rice, partly cloudy edge"></textarea>
+      <div class="row" style="margin-top:6px">
+        <button id="prevBtn">← Prev</button><button id="doneBtn">Mark done <kbd>D</kbd></button><button id="nextBtn">Next <kbd>N</kbd></button>
+      </div>
+      <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="passB"> Repeat check (second, blind labelling pass)</label>
+    </div>
+    <div class="grp"><h3>Keys</h3>
+      <div class="keys"><kbd>1–4</kbd><span>switch view</span><kbd>H</kbd><span>hide / show label</span><kbd>[ ]</kbd><span>brush size</span>
+        <kbd>Ctrl Z</kbd><span>undo (Shift: redo)</span><kbd>Wheel</kbd><span>zoom</span><kbd>Space drag</kbd><span>pan (or right-drag)</span>
+        <kbd>Enter</kbd><span>fill polygon</span><kbd>Esc</kbd><span>cancel polygon</span><kbd>0</kbd><span>fit chip</span></div>
+    </div>
+  </aside>
+</div>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+<script>
+{
+const N = 512, NPX = N * N, NODATA = -32768, CELL = 5120;
+const B = {VV: 0, VH: 1, B2: 2, B3: 3, B4: 4, B8: 5, B11: 6, SCL: 7, PERM: 8};
+const $ = id => document.getElementById(id);
+const S = {scenes: [], chips: [], index: {}, cur: -1, data: null, label: null, layer: 'tc', cls: 1, brush: 8, thr: 0,
+  showLabel: true, opacity: .45, undo: [], redo: [], poly: null, zoom: 1, px: 0, py: 0, saved: {}, db: null, passB: false,
+  layerCache: {}, mouse: null, notes: ''};
+
+/* ---------- storage: page database, else this browser ---------- */
+const local = {
+  get(k) { try { return JSON.parse(localStorage.getItem('sfl:' + k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('sfl:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  keys() { try { return Object.keys(localStorage).filter(k => k.startsWith('sfl:')).map(k => k.slice(4)); } catch (e) { return []; } }
+};
+let dbReady = (async () => {
+  try { if (window.claude && claude.use) { S.db = await claude.use('db'); } } catch (e) { S.db = null; }
+  setSaveState(S.db ? 'Labels save to this page' : 'Labels save in this browser only');
+  await loadSavedIndex(); renderList();
+})();
+function docKey(id) { return id + (S.passB ? '__B' : ''); }
+async function loadSavedIndex() {
+  S.saved = {};
+  if (S.db) {
+    try {
+      const snap = await Promise.race([S.db.collection('labels').get(), new Promise((_, r) => setTimeout(() => r(new Error('timeout')), 10000))]);
+      snap.docs.forEach(d => { const v = d.data(); S.saved[d.id] = {status: v.status, updated: v.updated}; });
+    } catch (e) { setSaveState('Could not reach saved labels; working locally', true); }
+  }
+  local.keys().forEach(k => { const v = local.get(k); if (v && !S.saved[k]) S.saved[k] = {status: v.status, updated: v.updated}; });
+}
+async function readLabel(key) {
+  if (S.db) { try { const s = await S.db.doc('labels/' + key).get(); if (s.exists) return s.data(); } catch (e) {} }
+  return local.get(key);
+}
+let saveTimer = null;
+function queueSave() { setSaveState('Saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 1200); }
+async function saveNow() {
+  if (S.cur < 0 || !S.label) return;
+  const c = S.chips[S.cur], key = docKey(c.id);
+  const rec = {chip_id: c.id, pass: S.passB ? 'B' : 'A', scene: c.scene, date: c.date, e: c.e, n: c.n, stratum: c.stratum || '',
+    status: c.statusNow || 'wip', notes: $('notes').value, thr: S.thr, size: N, rle: rle(S.label), updated: new Date().toISOString(),
+    counts: counts(S.label)};
+  local.set(key, rec);
+  if (S.db) {
+    try { await S.db.doc('labels/' + key).set(rec); setSaveState('Saved'); }
+    catch (e) { setSaveState('Saved in this browser only (page database refused)', true); }
+  } else setSaveState('Saved in this browser');
+  S.saved[key] = {status: rec.status, updated: rec.updated}; renderList();
+}
+function setSaveState(t, err) { const el = $('savestate'); el.textContent = t; el.classList.toggle('err', !!err); }
+
+/* ---------- run-length encoding of a 512 x 512 label (-1, 0, 1) ---------- */
+function rle(a) {
+  const out = []; let v = a[0], n = 1; const ch = x => x === 1 ? 'w' : x === 0 ? 'n' : 'u';
+  for (let i = 1; i < a.length; i++) { if (a[i] === v) n++; else { out.push(ch(v) + n.toString(36)); v = a[i]; n = 1; } }
+  out.push(ch(v) + n.toString(36)); return out.join('.');
+}
+function unrle(s) {
+  const a = new Int8Array(NPX); let i = 0;
+  for (const t of s.split('.')) { const v = t[0] === 'w' ? 1 : t[0] === 'n' ? 0 : -1, n = parseInt(t.slice(1), 36); a.fill(v, i, i + n); i += n; }
+  return a;
+}
+function counts(a) { let w = 0, u = 0; for (const v of a) { if (v === 1) w++; else if (v === -1) u++; } return {water: w, unsure: u, land: NPX - w - u}; }
+
+/* ---------- WGS84 -> UTM 42N, for matching the index CSV to chips ---------- */
+function toUTM(lon, lat) {
+  const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+  const lon0 = (42 - 1) * 6 - 180 + 3, phi = lat * Math.PI / 180, lam = (lon - lon0) * Math.PI / 180;
+  const Nn = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2), T = Math.tan(phi) ** 2, C = ep2 * Math.cos(phi) ** 2, A = Math.cos(phi) * lam;
+  const M = a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * phi - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi)
+    + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
+  const x = k0 * Nn * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000;
+  const y = k0 * (M + Nn * Math.tan(phi) * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720));
+  return [x, y];
+}
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  const head = rows.shift() || []; return rows.filter(r => r.length > 1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+}
+function loadIndex(text) {
+  let n = 0;
+  for (const r of parseCSV(text)) {
+    try {
+      const g = JSON.parse(r['.geo']); const ring = g.type === 'Polygon' ? g.coordinates[0] : g.coordinates[0][0];
+      let sx = 0, sy = 0; ring.slice(0, -1).forEach(p => { const [x, y] = toUTM(p[0], p[1]); sx += x; sy += y; });
+      const k = ring.length - 1, e = Math.floor(sx / k / CELL) * CELL, nn = Math.floor(sy / k / CELL) * CELL;
+      S.index[(r.s1_date || '').replace(/-/g, '') + '_E' + e + '_N' + nn] = {stratum: r.stratum, s2: r.s2_date}; n++;
+    } catch (e) {}
+  }
+  S.chips.forEach(c => { const m = S.index[c.id]; if (m) { c.stratum = m.stratum; c.s2 = m.s2; } });
+  toast(n + ' chips in the index'); renderList();
+}
+
+/* ---------- scenes and chips ---------- */
+async function loadScene(file) {
+  const tiff = await GeoTIFF.fromBlob(file), img = await tiff.getImage();
+  const [ox, oy] = img.getOrigin(), [rx] = img.getResolution(), w = img.getWidth(), h = img.getHeight();
+  if (Math.abs(rx - 10) > 1e-6 || img.getSamplesPerPixel() < 9) { toast(file.name + ': not a label scene (expects 10 m, 9 bands)'); return; }
+  const m = file.name.match(/(\d{8})/), date = m ? m[1] : file.name;
+  const si = S.scenes.push({file, tiff, img, ox, oy, w, h, date, name: file.name}) - 1;
+  const cand = [];
+  for (let e = Math.ceil(ox / CELL) * CELL; e + CELL <= ox + w * 10 + 1e-6; e += CELL)
+    for (let n = Math.floor((oy - CELL) / CELL) * CELL; n >= oy - h * 10 - 1e-6; n -= CELL) {
+      const col = Math.round((e - ox) / 10), row = Math.round((oy - (n + CELL)) / 10);
+      if (col >= 0 && row >= 0 && col + N <= w && row + N <= h) cand.push({e, n, col, row});
+    }
+  let found = 0;
+  for (const c of cand) {
+    const r = await img.readRasters({window: [c.col + 256, c.row + 256, c.col + 257, c.row + 257], samples: [0]});
+    if (r[0][0] !== NODATA) {
+      const id = date + '_E' + c.e + '_N' + c.n, meta = S.index[id] || {};
+      if (!S.chips.some(x => x.id === id)) { S.chips.push({id, scene: si, date, e: c.e, n: c.n, col: c.col, row: c.row, stratum: meta.stratum, s2: meta.s2}); found++; }
+    }
+  }
+  S.chips.sort((a, b) => a.id < b.id ? -1 : 1);
+  toast(file.name + ': ' + found + ' chips'); renderList();
+}
+async function handleFiles(list) {
+  const files = [...list];
+  for (const f of files.filter(f => /\.csv$/i.test(f.name))) loadIndex(await f.text());
+  for (const f of files.filter(f => /\.tiff?$/i.test(f.name))) {
+    try { setSaveState('Reading ' + f.name + '…'); await loadScene(f); } catch (e) { toast('Could not read ' + f.name); }
+  }
+  await dbReady; setSaveState(S.db ? 'Labels save to this page' : 'Labels save in this browser only');
+  if (S.cur < 0 && S.chips.length) openChip(firstOpen());
+}
+function firstOpen() { const i = S.chips.findIndex(c => (S.saved[docKey(c.id)] || {}).status !== 'done'); return i < 0 ? 0 : i; }
+function statusOf(c) { return (S.saved[docKey(c.id)] || {}).status || 'todo'; }
+function renderList() {
+  const f = $('filter').value, ul = $('chiplist'); ul.textContent = '';
+  S.chips.forEach((c, i) => {
+    const st = statusOf(c); if (f !== 'all' && f !== st) return;
+    const li = document.createElement('li'); li.className = i === S.cur ? 'cur' : '';
+    const dot = document.createElement('span'); dot.className = 'dot ' + st;
+    const id = document.createElement('span'); id.className = 'cid';
+    id.textContent = c.date.slice(6, 8) + '/' + c.date.slice(4, 6) + ' · ' + (c.e / 1000).toFixed(1) + ' E, ' + (c.n / 1000).toFixed(1) + ' N km';
+    const s = document.createElement('span'); s.className = 'cst';
+    s.textContent = (c.stratum ? c.stratum.replace('_', ' ') : 'stratum unknown') + (st === 'done' ? ' · done' : st === 'wip' ? ' · in progress' : '');
+    li.append(dot, id, s); li.onclick = () => openChip(i); ul.append(li);
+  });
+  const done = S.chips.filter(c => statusOf(c) === 'done').length;
+  $('progress').textContent = S.chips.length ? done + ' of ' + S.chips.length + ' chips done' + (S.passB ? ' (repeat check)' : '') : 'No scenes loaded';
+  $('exportBtn').disabled = !Object.keys(S.saved).length;
+}
+async function openChip(i) {
+  if (S.cur >= 0 && S.label) { clearTimeout(saveTimer); await saveNow(); }
+  S.cur = i; const c = S.chips[i], sc = S.scenes[c.scene];
+  setSaveState('Loading chip…');
+  const r = await sc.img.readRasters({window: [c.col, c.row, c.col + N, c.row + N]});
+  S.data = r; S.layerCache = {}; S.undo = []; S.redo = []; S.poly = null;
+  const saved = await readLabel(docKey(c.id));
+  if (saved && saved.rle) { S.label = unrle(saved.rle); $('notes').value = saved.notes || ''; c.statusNow = saved.status; }
+  else { S.label = prelabel(); $('notes').value = ''; c.statusNow = 'wip'; }
+  $('empty').hidden = true; $('hud').hidden = false; fit(); renderList(); updateStats(); draw();
+  setSaveState(saved ? 'Loaded saved label' : 'New chip: pre-label shown');
+  $('doneBtn').classList.toggle('on', c.statusNow === 'done');
+}
+function prelabel() {
+  const d = S.data, a = new Int8Array(NPX);
+  for (let i = 0; i < NPX; i++) {
+    const g = d[B.B3][i], s = d[B.B11][i], scl = d[B.SCL][i];
+    if (d[B.VV][i] === NODATA || g === NODATA || [3, 8, 9, 10].includes(scl)) { a[i] = -1; continue; }
+    const m = (g - s) / Math.max(1, g + s); a[i] = m > S.thr ? 1 : 0;
+  }
+  return a;
+}
+
+/* ---------- drawing ---------- */
+const cv = $('stage'), ctx = cv.getContext('2d'), base = document.createElement('canvas'), lab = document.createElement('canvas');
+base.width = base.height = lab.width = lab.height = N;
+function layerImage(name) {
+  if (S.layerCache[name]) return S.layerCache[name];
+  const d = S.data, im = new ImageData(N, N), px = im.data;
+  const st = (v, lo, hi) => Math.max(0, Math.min(255, (v - lo) / (hi - lo) * 255));
+  for (let i = 0; i < NPX; i++) {
+    let r, g, b;
+    if (name === 'tc') { r = st(d[B.B4][i], 0, 2600); g = st(d[B.B3][i], 0, 2600); b = st(d[B.B2][i], 0, 2600); }
+    else if (name === 'fc') { r = st(d[B.B11][i], 0, 4000); g = st(d[B.B8][i], 0, 4500); b = st(d[B.B4][i], 0, 3000); }
+    else { const v = d[name === 'vv' ? B.VV : B.VH][i] / 100; r = g = b = name === 'vv' ? st(v, -25, 0) : st(v, -32, -6); }
+    if (d[B.VV][i] === NODATA) { r = 40; g = 0; b = 40; }
+    px[4 * i] = r; px[4 * i + 1] = g; px[4 * i + 2] = b; px[4 * i + 3] = 255;
+  }
+  return (S.layerCache[name] = im);
+}
+function hexRGB(v) { const c = getComputedStyle(document.documentElement).getPropertyValue(v).trim(); const m = c.match(/[0-9a-f]{2}/gi); return m ? m.map(h => parseInt(h, 16)) : [0, 200, 230]; }
+function draw() {
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#05080b'; ctx.fillRect(0, 0, W, H);
+  if (!S.data) return;
+  base.getContext('2d').putImageData(layerImage(S.layer), 0, 0);
+  const li = new ImageData(N, N), p = li.data, wc = hexRGB('--water'), uc = hexRGB('--unsure'), al = Math.round(S.opacity * 255);
+  for (let i = 0; i < NPX; i++) {
+    const v = S.label[i];
+    if (v === 1) { p[4 * i] = wc[0]; p[4 * i + 1] = wc[1]; p[4 * i + 2] = wc[2]; p[4 * i + 3] = al; }
+    else if (v === -1) { const hatch = ((i % N) + ((i / N) | 0)) % 6 < 3; p[4 * i] = uc[0]; p[4 * i + 1] = uc[1]; p[4 * i + 2] = uc[2]; p[4 * i + 3] = hatch ? al : al / 3; }
+  }
+  lab.getContext('2d').putImageData(li, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.setTransform(dpr * S.zoom, 0, 0, dpr * S.zoom, dpr * S.px, dpr * S.py);
+  ctx.drawImage(base, 0, 0); if (S.showLabel) ctx.drawImage(lab, 0, 0);
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1 / S.zoom; ctx.strokeRect(0, 0, N, N);
+  if (S.poly && S.poly.length) {
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2 / S.zoom; ctx.beginPath();
+    S.poly.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
+    if (S.mouse) ctx.lineTo(S.mouse[0], S.mouse[1]); ctx.stroke();
+  }
+  if (S.mouse && !S.poly) {
+    ctx.strokeStyle = S.cls === 1 ? '#22c7e8' : S.cls === -1 ? '#e04fd0' : '#ffffff'; ctx.lineWidth = 1.5 / S.zoom;
+    ctx.beginPath(); ctx.arc(S.mouse[0], S.mouse[1], S.brush, 0, 2 * Math.PI); ctx.stroke();
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const c = S.chips[S.cur];
+  $('hud').textContent = (c.stratum ? c.stratum.replace('_', ' ') + ' · ' : '') + 'S1 ' + c.date + (c.s2 ? ' · S2 ' + c.s2 : '') + ' · zoom ' + S.zoom.toFixed(1) + '×';
+}
+function fit() { const W = cv.clientWidth, H = cv.clientHeight; S.zoom = Math.min(W, H) / N * .96; S.px = (W - N * S.zoom) / 2; S.py = (H - N * S.zoom) / 2; }
+function updateStats() { const k = counts(S.label); $('stats').textContent = 'Water ' + (100 * k.water / NPX).toFixed(1) + '% · unsure ' + (100 * k.unsure / NPX).toFixed(1) + '% · not water ' + (100 * k.land / NPX).toFixed(1) + '%'; }
+
+/* ---------- painting ---------- */
+function toChip(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left - S.px) / S.zoom, (ev.clientY - r.top - S.py) / S.zoom]; }
+function pushUndo() { S.undo.push(S.label.slice()); if (S.undo.length > 40) S.undo.shift(); S.redo = []; }
+function stamp(x, y) {
+  const r = S.brush, r2 = r * r;
+  for (let yy = Math.max(0, Math.floor(y - r)); yy <= Math.min(N - 1, Math.ceil(y + r)); yy++)
+    for (let xx = Math.max(0, Math.floor(x - r)); xx <= Math.min(N - 1, Math.ceil(x + r)); xx++)
+      if ((xx - x) ** 2 + (yy - y) ** 2 <= r2) S.label[yy * N + xx] = S.cls;
+}
+function strokeTo(a, b) { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(d / Math.max(1, S.brush / 2))); for (let k = 0; k <= n; k++) stamp(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n); }
+function fillPoly(pts) {
+  const ys = pts.map(p => p[1]), y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(N - 1, Math.ceil(Math.max(...ys)));
+  for (let y = y0; y <= y1; y++) {
+    const xs = [], yc = y + .5;
+    for (let k = 0; k < pts.length; k++) { const [ax, ay] = pts[k], [bx, by] = pts[(k + 1) % pts.length]; if ((ay <= yc) !== (by <= yc)) xs.push(ax + (yc - ay) / (by - ay) * (bx - ax)); }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil(xs[k] - .5)); x <= Math.min(N - 1, Math.floor(xs[k + 1] - .5)); x++) S.label[y * N + x] = S.cls;
+  }
+}
+let painting = null, panning = null, spaceDown = false;
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => {
+  if (!S.data) return; cv.setPointerCapture(e.pointerId);
+  if (e.button === 2 || e.button === 1 || spaceDown) { panning = [e.clientX, e.clientY, S.px, S.py]; return; }
+  const p = toChip(e);
+  if (S.poly) { S.poly.push(p); draw(); return; }
+  pushUndo(); painting = p; stamp(p[0], p[1]); draw();
+});
+cv.addEventListener('pointermove', e => {
+  if (!S.data) return; S.mouse = toChip(e);
+  if (panning) { S.px = panning[2] + e.clientX - panning[0]; S.py = panning[3] + e.clientY - panning[1]; }
+  else if (painting) { strokeTo(painting, S.mouse); painting = S.mouse; }
+  draw();
+});
+cv.addEventListener('pointerup', () => { if (painting) { updateStats(); queueSave(); } painting = null; panning = null; });
+cv.addEventListener('pointerleave', () => { S.mouse = null; if (S.data) draw(); });
+cv.addEventListener('dblclick', () => finishPoly());
+cv.addEventListener('wheel', e => {
+  if (!S.data) return; e.preventDefault(); const p = toChip(e), z = Math.min(24, Math.max(.3, S.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+  const r = cv.getBoundingClientRect(); S.zoom = z; S.px = e.clientX - r.left - p[0] * z; S.py = e.clientY - r.top - p[1] * z; draw();
+}, {passive: false});
+function finishPoly() { if (S.poly && S.poly.length >= 3) { pushUndo(); fillPoly(S.poly); updateStats(); queueSave(); } S.poly = null; $('polyBtn').classList.remove('on'); draw(); }
+function undo() { if (!S.undo.length) return; S.redo.push(S.label); S.label = S.undo.pop(); updateStats(); queueSave(); draw(); }
+function redo() { if (!S.redo.length) return; S.undo.push(S.label); S.label = S.redo.pop(); updateStats(); queueSave(); draw(); }
+
+/* ---------- controls ---------- */
+function setLayer(l) { S.layer = l; document.querySelectorAll('#layers button').forEach(b => b.classList.toggle('on', b.dataset.l === l)); if (S.data) draw(); }
+function setClass(c) { S.cls = c; document.querySelectorAll('#classes button').forEach(b => b.classList.toggle('on', +b.dataset.c === c)); }
+function setBrush(v) { S.brush = Math.max(1, Math.min(60, v)); $('brush').value = S.brush; $('brushv').textContent = S.brush; if (S.data) draw(); }
+document.querySelectorAll('#layers button').forEach(b => b.onclick = () => setLayer(b.dataset.l));
+document.querySelectorAll('#classes button').forEach(b => b.onclick = () => setClass(+b.dataset.c));
+$('brush').oninput = e => setBrush(+e.target.value);
+$('opacity').oninput = e => { S.opacity = e.target.value / 100; if (S.data) draw(); };
+$('thr').oninput = e => { S.thr = e.target.value / 100; $('thrv').textContent = S.thr.toFixed(2); };
+$('resetBtn').onclick = () => { if (!S.data) return; pushUndo(); S.label = prelabel(); updateStats(); queueSave(); draw(); toast('Reset to pre-label (undo to go back)'); };
+$('polyBtn').onclick = () => { S.poly = S.poly ? null : []; $('polyBtn').classList.toggle('on', !!S.poly); if (S.data) draw(); };
+$('undoBtn').onclick = undo; $('redoBtn').onclick = redo;
+$('notes').oninput = () => queueSave();
+$('filter').onchange = renderList;
+function toggleDone() { if (S.cur < 0) return; const c = S.chips[S.cur]; c.statusNow = c.statusNow === 'done' ? 'wip' : 'done'; $('doneBtn').classList.toggle('on', c.statusNow === 'done'); saveNow(); }
+$('doneBtn').onclick = toggleDone;
+$('nextBtn').onclick = () => { if (S.cur < S.chips.length - 1) openChip(S.cur + 1); };
+$('prevBtn').onclick = () => { if (S.cur > 0) openChip(S.cur - 1); };
+$('passB').onchange = async e => { if (S.cur >= 0) await saveNow(); S.passB = e.target.checked; S.showLabel = true; renderList(); if (S.cur >= 0) openChip(S.cur);
+  toast(S.passB ? 'Repeat check: labels start from the pre-label and save separately' : 'Back to the main labels'); };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  const k = e.key.toLowerCase();
+  if (k === ' ') { spaceDown = true; e.preventDefault(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); }
+  else if (e.ctrlKey || e.metaKey) return;
+  else if ('1234'.includes(k) && k.length === 1) setLayer(['tc', 'fc', 'vv', 'vh'][+k - 1]);
+  else if (k === 'w') setClass(1); else if (k === 'e') setClass(0); else if (k === 'u') setClass(-1);
+  else if (k === 'h') { S.showLabel = !S.showLabel; if (S.data) draw(); }
+  else if (k === '[') setBrush(S.brush - 2); else if (k === ']') setBrush(S.brush + 2);
+  else if (k === 'p') $('polyBtn').click();
+  else if (k === 'enter') finishPoly(); else if (k === 'escape') { S.poly = null; $('polyBtn').classList.remove('on'); if (S.data) draw(); }
+  else if (k === 'd') toggleDone(); else if (k === 'n') $('nextBtn').click();
+  else if (k === '0') { fit(); if (S.data) draw(); }
+});
+addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
+new ResizeObserver(() => { if (S.data) { fit(); draw(); } }).observe($('stagewrap'));
+
+/* ---------- files in ---------- */
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('hot'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('hot'); }));
+drop.addEventListener('drop', e => handleFiles(e.dataTransfer.files));
+$('files').onchange = e => handleFiles(e.target.files);
+
+/* ---------- export ---------- */
+$('exportBtn').onclick = async () => {
+  if (S.cur >= 0) await saveNow();
+  const recs = [];
+  if (S.db) { try { (await S.db.collection('labels').get()).docs.forEach(d => recs.push(d.data())); } catch (e) {} }
+  if (!recs.length) local.keys().forEach(k => { const v = local.get(k); if (v) recs.push(v); });
+  const json = JSON.stringify({format: 'sindh-flood-labels/1', classes: {1: 'water', 0: 'not water', '-1': 'unsure / no data'},
+    encoding: 'row-major 512x512 run-length; tokens w|n|u + base-36 run length, joined by "."', grid: 'EPSG:32642, 10 m, chip origin (e, n) = lower-left corner',
+    exported: new Date().toISOString(), labels: recs});
+  const name = 'sindh_flood_labels_' + new Date().toISOString().slice(0, 10) + '.json';
+  try { const dl = window.claude ? await claude.use('downloads') : null; if (dl) { await dl.save({filename: name, data: json}); toast('Exported ' + recs.length + ' labels'); return; } } catch (e) {}
+  try { await navigator.clipboard.writeText(json); toast('Download unavailable: labels copied to the clipboard'); } catch (e) { toast('Export failed'); }
+};
+let tt; function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 2600); }
+window.__S = S; window.__handleFiles = handleFiles;
+}
+</script>
+</body>
+</html>

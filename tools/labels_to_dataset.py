@@ -15,28 +15,18 @@ import json, sys, os, glob, csv, hashlib
 import numpy as np, rasterio
 from rasterio.windows import Window
 
-N, CELL, NODATA = 512, 5120, -32768
+NODATA = -32768
 BANDS = ['VV_x100', 'VH_x100', 'B2', 'B3', 'B4', 'B8', 'B11', 'SCL', 'perm']
 
 
-def unrle(s):
-    a = np.empty(N * N, np.int8); i = 0
-    for t in s.split('.'):
-        v = {'w': 1, 'n': 0, 'u': -1}[t[0]]; n = int(t[1:], 36); a[i:i + n] = v; i += n
-    assert i == N * N, 'label length mismatch'
-    return a.reshape(N, N)
+try:
+    from floodmap.labels import CELL, N, rle_decode, split_for, water_iou
+except ImportError:   # not installed: use the copy in src/
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+    from floodmap.labels import CELL, N, rle_decode, split_for, water_iou
 
-
-def split_for(e, n, test_share=0.4):
-    """Deterministic spatial split on 2 x 2-chip blocks."""
-    key = f'{e // (2 * CELL)}_{n // (2 * CELL)}'.encode()
-    return 'test' if int(hashlib.md5(key).hexdigest(), 16) % 100 < test_share * 100 else 'train'
-
-
-def iou_water(a, b):
-    ok = (a >= 0) & (b >= 0)
-    inter = ((a == 1) & (b == 1) & ok).sum(); union = (((a == 1) | (b == 1)) & ok).sum()
-    return inter / union if union else float('nan')
+unrle = rle_decode            # names used below
+iou_water = water_iou
 
 
 def main(labels_path, scenes_dir, out_dir, write_all=False):
