@@ -44,6 +44,8 @@ inundated vegetation.
    every method scores ≤ 0.21 IoU on the Sen1Floods11 Pakistan chips.
 5. **The flood persisted.** Flooded area peaked at 3,863 km² (30 Aug – 10 Sep window). On 16 – 27 Dec, 967 km² was
    still under water in the 18,500 km² study area: a quarter of the peak, more than three months later.
+   (Areas measured at 30 m; a 10 m rerun is pending and is expected to raise them by a few percent, see
+   [`notes/stage4.md`](notes/stage4.md).)
 
 ## Study area and data
 
@@ -155,8 +157,8 @@ Details and caveats: [`notes/stage4.md`](notes/stage4.md).
 - About **1.2 million people** lived in flooded cells at the peak (window starting 11 Sep).
 - About **430,000** were in cells flooded for 8+ windows (~3 months), 265,000 of them in Dadu.
 - A modelled population in a flooded cell is not the same as displaced; radar misses water under houses, so villages
-  are likely undercounted. The Stage 4 flooded area runs 2–4% above Stage 1 from the peak on (grid difference),
-  so counts may be a few percent high.
+  are likely undercounted. Stage 4's flooded area runs 2–4% above Stage 1 from the peak on (6–11% in July–August),
+  most likely because Stage 1's area table was measured at 30 m instead of 10 m; fixed scripts await a rerun.
 
 <p align="center"><img src="docs/figures/exposure_2022.png" width="720" alt="People living in flood water by window and duration"></p>
 

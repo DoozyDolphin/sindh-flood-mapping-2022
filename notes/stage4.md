@@ -35,12 +35,21 @@ Flooded area summed over districts, compared with Stage 1's exact area per windo
 | July – mid August (small areas) | 6–11% higher |
 | Any window lower | none |
 
-The two agree closely but **not perfectly, and always in the same direction**. The likely cause: Stage 4 recomputes
-the flood mask on WorldPop's latitude/longitude grid (`setDefaultProjection(proj.atScale(10))`), while Stage 1 works
-on Sentinel-1's UTM grid. Smoothing (50 m focal median) and the 8-pixel minimum mapping unit then behave slightly
-differently. Not yet confirmed. **Implication:** the people counts may be a few percent high. A fix is to compute the
-mask once in UTM and reproject only the share. (An earlier commit message said "within 2–3%": that was wrong for
-the early windows; the tests in `tests/test_results.py` now pin the real figures.)
+The two agree closely but **not perfectly, and always in the same direction**. Two differences in how they were
+measured could explain it; neither is confirmed yet:
+
+1. **Stage 1's area CSV was measured at 30 m, not 10 m** (`gee/export_flood_timeseries.js` used `scale: 30` with
+   `bestEffort: true`, which may coarsen further). At 30 m the 8-pixel minimum mapping unit removes patches up to
+   7,200 m² instead of 800 m², so Stage 1 drops more small flood patches. This fits the pattern: Stage 1 is always
+   lower, and the gap is largest (6–11%) in July–August, when the flood was mostly small patches. **Most likely cause.**
+2. Stage 4 ran the smoothing and the minimum-patch step on WorldPop's latitude/longitude grid (~9 × 10 m pixels at
+   26°N) instead of Sentinel-1's UTM grid.
+
+**Both scripts are now fixed but not yet rerun** (the Earth Engine project hit its monthly noncommercial quota on
+11 Dec): Stage 1 area is measured at 10 m in UTM, and Stage 4 pins its composites to the UTM 10 m grid. If (1) is the
+cause, the rerun will raise **Stage 1's** areas, including the 3,863 km² peak, rather than lower Stage 4's people
+counts. Until then, treat both as ±5%. (An earlier commit message said "within 2–3%": that was wrong for the early
+windows; `tests/test_results.py` pins the real figures.)
 
 ## Caveats
 
@@ -54,7 +63,7 @@ the early windows; the tests in `tests/test_results.py` now pin the real figures
 
 ## Next
 
-- Fix the grid offset (mask in UTM, then share) and rerun.
+- Rerun both fixed scripts and update the numbers (tests will flag every quoted number that moves).
 - Compare with official numbers where they exist (NDMA / PDMA Sindh district figures, the 2022 PDNA), as a sanity
   check rather than ground truth.
 - Add health facilities and schools in flooded cells (Stage 5 responder map).

@@ -36,7 +36,7 @@ EXPECTED = {
     'stage4_peak_window_start': ('2022-09-11', None),
     'stage4_people_ge8_windows_thousands': (429, 1),
     'stage4_dadu_ge8_windows_thousands': (265, 1),
-    # Stage 4 recomputes the flood mask on WorldPop's lat/long grid; its area is consistently a little higher
+    # Stage 4 area runs consistently above Stage 1 (Stage 1 measured at 30 m; see notes/stage4.md)
     'stage4_area_vs_stage1_rel_diff_from_peak_max': (0.040, 0.001),
     'stage4_area_vs_stage1_rel_diff_all_max': (0.107, 0.001),
     'stage4_area_vs_stage1_always_higher': (True, None),

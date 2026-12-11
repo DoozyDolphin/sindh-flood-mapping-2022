@@ -21,13 +21,15 @@ function loadS1(start, end) {
     .filter(ee.Filter.eq('orbitProperties_pass', PASS)).select('VV');
 }
 var emptyVV = ee.ImageCollection([ee.Image.constant(0).rename('VV').toFloat().updateMask(0)]);
-var before = loadS1(BEFORE_START, BEFORE_END).median().focal_median(SMOOTH_METERS, 'circle', 'meters');
+// Pin the composites to Sentinel-1's UTM 10 m grid so smoothing and the 8-pixel minimum behave as in Stage 1.
+var S1_PROJ = ee.Projection('EPSG:32642').atScale(10);
+var before = loadS1(BEFORE_START, BEFORE_END).median().setDefaultProjection(S1_PROJ).focal_median(SMOOTH_METERS, 'circle', 'meters');
 var permanentWater = ee.Image('JRC/GSW1_4/GlobalSurfaceWater').select('seasonality').gte(10).unmask(0);
 var flatEnough = ee.Terrain.slope(ee.Image('WWF/HydroSHEDS/03VFDEM')).lt(5);
 function floodForWindow(i) {
   i = ee.Number(i);
   var start = ee.Date(SERIES_START).advance(i.multiply(WINDOW_DAYS), 'day');
-  var after = loadS1(start, start.advance(WINDOW_DAYS, 'day')).merge(emptyVV).median()
+  var after = loadS1(start, start.advance(WINDOW_DAYS, 'day')).merge(emptyVV).median().setDefaultProjection(S1_PROJ)
     .focal_median(SMOOTH_METERS, 'circle', 'meters');
   var f = after.subtract(before).lt(DIFF_THRESHOLD).and(after.lt(WATER_THRESHOLD));
   f = f.where(permanentWater, 0).updateMask(flatEnough);
@@ -44,7 +46,7 @@ var districts = ee.FeatureCollection('FAO/GAUL/2015/level2').filterBounds(aoi)
 
 // flooded share of each 100 m population cell
 function floodShare(img) {
-  return img.toFloat().setDefaultProjection(proj.atScale(10)).reduceResolution({reducer: ee.Reducer.mean(), maxPixels: 1024}).reproject(proj);
+  return img.toFloat().reduceResolution({reducer: ee.Reducer.mean(), maxPixels: 1024}).reproject(proj);
 }
 
 var windows = ee.List.sequence(0, N_WINDOWS - 1);
